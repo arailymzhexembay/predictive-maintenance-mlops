@@ -7,12 +7,12 @@
 
 ### Team and responsibilities
 
-| Member (official spelling) | Lead responsibility |
+| Team Member | Lead Responsibility |
 |---|---|
-| Arailym Zhexembay | [Confirm role] |
-| [Member 2] | [Confirm role] |
-| [Member 3] | [Confirm role] |
-| [Member 4] | [Confirm role] |
+| Arailym Zhexembay | Design Lead |
+| Kairkhan Kanapiyev | Modelling Lead |
+| Arman Akshaganov | Deployment Lead |
+| Kamila Karbayeva | Monitoring Lead |
 
 Assign one lead for each area: Design, Modelling, Deployment and Monitoring. Confirm consistency with the Week 1 brief before submission.
 
