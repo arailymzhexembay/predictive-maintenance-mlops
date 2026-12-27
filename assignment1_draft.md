@@ -153,18 +153,22 @@ The score 0.08 is only an example of the interface, not an experimental result. 
 
 Batch delivery: a ranked table of ten records with scores, identifiers, observation timestamps, publication time and a completeness flag appears in the maintenance dashboard after the job completes. Online delivery: each API call returns a single JSON prediction response; the dashboard aggregates and ranks the responses and displays the same type of list.
 
-### B5. Validation, failure response and ownership
 
-Required fields must be present. Type must be L, M or H. Values must be finite numbers, rotational speed must be positive and tool wear must be non-negative. The observation timestamp must not be later than the snapshot cutoff. For an invalid record, the service returns an error without producing a risk score, records the validation failure and marks the list incomplete. The dashboard alerts the supervisor, who arranges manual verification and requests corrected data. A failed or incomplete list must not be silently presented as complete.
+### C1. Batch end-to-end timing estimate
+
+| Stage | Estimated seconds |
+|---|---:|### B5. Validation, failure response and ownership
+
+All six model features (type, air_temperature, process_temperature, rotational_speed, torque, tool_wear), plus machine_id and observed_at, are required. Before making a prediction, the service checks that type is L, M, or H, numeric values are finite, rotational_speed > 0, tool_wear >= 0, and observed_at is not later than the 08:00 snapshot cutoff.
+
+If a record fails these checks, the service does not produce a risk score or failure label. Instead, it returns status: "validation_error", logs the failure (reason, machine_id, observed_at, and batch ID), excludes the invalid record from the Top 10, and marks the list as "incomplete" with a count of invalid records. A failed or incomplete list must never be silently presented as complete.
+
+Who handles failures: If the error rate exceeds an agreed threshold (to be set during implementation) or a run is missing, monitoring alerts the maintenance supervisor and the Monitoring Lead. The maintenance supervisor handles the operational side (manual checks and requesting corrected data), while the Monitoring Lead investigates the error logs and resolves data or monitoring issues before the next run.
 
 ## C. Architecture decision record (ADR)
 
 **Status:** Proposed for team review.
 
-### C1. Batch end-to-end timing estimate
-
-| Stage | Estimated seconds |
-|---|---:|
 | Read frozen snapshot | 2 |
 | Prepare, validate and load model | 3 |
 | Score 100 records (100 × 0.04 s) | 4 |
@@ -188,17 +192,24 @@ These are planning assumptions, not measurements. Batched scoring is assumed to 
 
 ### C3. Data freshness and operational trade-off
 
-Both alternatives use the same 08:00 cutoff, not newer data for the online alternative. The batch result is estimated to be 11 seconds old at delivery and the online result 69 seconds old, assuming observations at the cutoff. Between scheduled jobs a batch list can become stale; an on-request service can accept a new snapshot when the supervisor needs another assessment. Batch avoids 100 sequential requests and can run compute on a schedule. Online requires endpoint availability and incurs request overhead, but provides greater flexibility. Actual resource costs and reliability will need testing.
+Both alternatives use the same 08:00 cutoff, so online inference does not use newer data. At delivery, the batch result is estimated to be 11 seconds old, while the sequential online result is 69 seconds old (assuming observations at the cutoff). Between scheduled runs, however, a batch list can become stale if equipment conditions change. An on-request online service can score a fresh snapshot whenever the supervisor needs an update, but it requires keeping an endpoint available and adds per-request overhead. Actual resource costs and reliability will need testing during implementation.
 
 ### C4. Proposed decision and drawback mitigation
 
-Select scheduled batch inference as the initial architecture because the main decision is a daily ranked list and the 11-second estimate satisfies the 60-second requirement. The sequential online estimate does not. Both use the same model and evaluation target; model quality is not presumed better merely because of the serving architecture.
+Select scheduled batch inference as the initial architecture because the main decision is a daily ranked list and the estimated 11-second runtime meets the 60-second limit, whereas the estimated 69-second sequential online path misses it. Both designs use the same model and evaluation target.
 
-Batch's primary drawback is stale results after the daily run. Show observation and publication timestamps, monitor job completion and notify the supervisor on failure or incomplete output. Urgent sensor anomalies require the existing manual inspection process rather than waiting for the AI list.
+Batch’s main drawback is stale results after the 08:00 run (or silent failures if a job does not finish). To manage this:
+
+Always display observation (observed_at), cutoff (08:00), publication timestamps, and the "incomplete" flag on the dashboard.
+Monitor job completion, runtime against the 60-second budget, and validation error rates; alert the maintenance supervisor and Monitoring Lead on any failed, missing, or incomplete run.
+Handle urgent sensor anomalies through the existing manual inspection process instead of waiting for the next AI list.
 
 ### C5. Measurable reconsideration trigger
 
-If two simultaneous online calls incur no slowdown, the revised estimate is 2 + ceil(100/2) × 0.65 + 2 = 36.5 seconds. Reconsider online if a load test delivers the complete ranked list within 60 seconds in at least 95% of representative 100-record runs and the supervisor requires additional updated lists during the day. Measure end-to-end latency, including all waits, and check error handling before changing architecture.
+If two simultaneous online calls incur no slowdown, the revised estimate is 2 + ceil(100/2) × 0.65 + 2 = 36.5 seconds. Reconsider online inference only if all three conditions are met:
+A load test delivers the complete ranked list in ≤ 60 seconds in at least 95% of representative 100-record runs (including queueing, retries, and aggregation).
+Error handling matches batch behavior, with no silent failures or dropped responses.
+The supervisor confirms a documented need for additional updated lists during the day that justifies the extra endpoint cost and monitoring overhead
 
 ## References
 
@@ -215,7 +226,7 @@ The assignment permits generative AI for concept explanations and exploring alte
 | Arailym Zhexembay | ChatGPT / 27 Dec 2026 | Explain Assignment 1 step by step; examine provided CSV; explore batch vs online and architecture options | CSV counts checked by reading the supplied file; proposed design assumptions, diagrams and timing estimates require team review. Record actual accepted/rejected advice and independent verification. |
 | [Member 2] | [Actual use or no use] | [Complete] | [Complete] |
 | [Member 3] | [Actual use or no use] | [Complete] | [Complete] |
-| [Member 4] | [Actual use or no use] | [Complete] | [Complete] |
+| Kamila Karbayeva | Gemini / 27 Dec 2026 | Review Monitoring Lead responsibilities (B5, C3–C5); | Used suggestions to clarify logging fields, stale-data alerts, and the 95% latency trigger; |
 
 ## Before submitting
 
